@@ -1,0 +1,228 @@
+Script headers and templates
+- Indicator
+```pinescript
+//@version=5
+indicator("My Indicator", shorttitle="MyInd", overlay=true, max_labels_count=500, max_lines_count=500)
+plot(close, title="Close")
+```
+- Strategy
+```pinescript
+//@version=5
+strategy("My Strategy", overlay=true, initial_capital=10000, commission_type=strategy.commission.percent, commission_value=0.1)
+fast = ta.sma(close, 50)
+slow = ta.sma(close, 200)
+longCond  = ta.crossover(fast, slow)
+shortCond = ta.crossunder(fast, slow)
+if longCond
+    strategy.entry("Long", strategy.long)
+if shortCond
+    strategy.entry("Short", strategy.short)
+```
+
+Execution model and persistence
+- Script runs once per historical bar and on each realtime update.
+- barstate.isconfirmed: true after bar closes. barstate.isrealtime: true on realtime bars. barstate.islast: true on the last chart bar update.
+- var: initialize once, persist across bars. varip: persist across intrabar updates (ticks).
+
+Core types and keywords
+- Types: int, float, bool, color, string, line, label, box, table, array<T>, matrix<T>.
+- Series: most runtime values are series (change each bar).
+- Constants: const for compile-time constants.
+- na literal represents “not available”.
+
+Inputs
+```pinescript
+len  = input.int(14, minval=1, title="Length", group="Params")
+src  = input.source(close, "Source", group="Params")
+tf   = input.timeframe("", "HTF", group="MTF")
+th   = input.float(70.0, "Threshold", step=0.1)
+clr  = input.color(color.new(color.teal, 0), "Color")
+show = input.bool(true, "Show")
+```
+
+Built-in series and info
+- Price: open, high, low, close, hl2, hlc3, ohlc4, volume.
+- Index/time: bar_index, time, time_close, timenow.
+- Symbol/timeframe: syminfo.tickerid, syminfo.mintick, timeframe.period.
+
+Operators and helpers
+- Arithmetic: + - * / %, and power with math.pow(a, b).
+- Logical: and, or, not.
+- Comparisons: == != > < >= <=.
+- Ternary: cond ? a : b.
+- Null handling: na(x), nz(x, repl), coalesce: nz(nz(a,b), c).
+- Rounding: math.round, math.floor, math.ceil, math.trunc, math.abs, math.max, math.min.
+
+Plotting
+```pinescript
+plot(series, title="", color=color.new(color.blue, 0), linewidth=1, style=plot.style_line, display=display.all)
+plotchar(series, title="", char="•", location=location.abovebar, color=color.orange)
+plotshape(series, title="", style=shape.triangleup, location=location.belowbar, color=color.green, text="Buy")
+hline(0, "Zero", color=color.gray)
+bgcolor(color.new(color.blue, 90))
+barcolor(color.new(color.red, 0))
+```
+- Fill areas between plots
+```pinescript
+p1 = plot(ta.sma(close, 20), color=color.new(color.green, 0))
+p2 = plot(ta.sma(close, 50), color=color.new(color.red, 0))
+fill(p1, p2, color=color.new(color.purple, 85))
+```
+
+Drawing objects
+- Lines
+```pinescript
+l = line.new(bar_index[10], close[10], bar_index, close, xloc=xloc.bar_index, extend=extend.none, color=color.yellow, width=2, style=line.style_dashed)
+line.set_xy1(l, bar_index[20], close[20])
+line.set_color(l, color.white)
+line.delete(l)
+```
+- Labels
+```pinescript
+lbl = label.new(bar_index, high, text="Hi", style=label.style_label_down, color=color.new(color.blue, 0), textcolor=color.white)
+label.set_text(lbl, "Updated")
+label.delete(lbl)
+```
+- Boxes
+```pinescript
+bx = box.new(left=bar_index-10, top=high, right=bar_index, bottom=low, xloc=xloc.bar_index, border_color=color.orange, bgcolor=color.new(color.orange, 90))
+box.set_bgcolor(bx, color.new(color.green, 85))
+box.delete(bx)
+```
+- Tables
+```pinescript
+tbl = table.new(position.top_right, 2, 2, border_width=1)
+table.cell(tbl, 0, 0, text="RSI", text_color=color.white, bgcolor=color.new(color.blue, 70))
+table.cell(tbl, 0, 1, str.tostring(ta.rsi(close, 14), "#.##"))
+```
+
+Technical analysis (ta.*)
+```pinescript
+sma = ta.sma(src, len)
+ema = ta.ema(src, len)
+rsi = ta.rsi(src, len)
+macd = ta.macd(src, 12, 26, 9)        // returns macd, signal, hist
+atr = ta.atr(len)
+stoch = ta.stoch(high, low, close, 14)
+bb_mid = ta.sma(src, 20)
+bb_up, bb_dn = ta.bb(src, 20, 2)      // returns upper, basis, lower (use tuple unpacking pattern)
+hh = ta.highest(high, len)
+ll = ta.lowest(low, len)
+chg = ta.change(src, 1)
+roc = ta.roc(src, len)
+crossUp = ta.crossover(src, sma)
+crossDn = ta.crossunder(src, sma)
+barsSince = ta.barssince(crossUp)
+valueWhen = ta.valuewhen(crossUp, close, 0)
+```
+Note: Use tuple assignment for multi-returns where applicable, e.g. macdLine, signal, hist = ta.macd(...).
+
+Multi-timeframe and symbol requests
+```pinescript
+htfClose = request.security(syminfo.tickerid, tf, close, gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+extClose = request.security("BINANCE:BTCUSDT", "60", close)
+```
+
+Alerts
+```pinescript
+cond = ta.crossover(ta.rsi(close, 14), 50)
+alertcondition(cond, title="RSI Cross Up", message="RSI crossed above 50")
+if cond
+    alert("RSI crossed above 50", freq=alert.freq_once_per_bar_close)
+```
+
+Strategy trading essentials
+```pinescript
+// Entries and exits
+strategy.entry("Long", strategy.long, qty=1)
+strategy.exit("LX", from_entry="Long", stop=low - 2*ta.atr(14), limit=high + 2*ta.atr(14))
+strategy.close("Long")
+// Position and performance
+posSize = strategy.position_size
+avgPrice = strategy.position_avg_price
+equity = strategy.equity
+// Risk controls (set in strategy() or code)
+strategy.risk.max_drawdown(20, strategy.percent_of_equity)
+strategy.risk.max_intraday_filled_orders(10)
+```
+
+Arrays and matrices
+```pinescript
+arr = array.new_float(0)
+array.push(arr, close)
+v = array.get(arr, 0)
+array.set(arr, 0, v + 1)
+sz = array.size(arr)
+array.clear(arr)
+
+m = matrix.new<float>(2, 2, 0.0)
+matrix.set(m, 0, 1, 1.5)
+val = matrix.get(m, 0, 1)
+```
+
+Control flow and functions
+```pinescript
+if cond
+    // statements
+else
+    // statements
+
+for i = 0 to 9
+    // loop body
+
+f_sum(a, b) =>
+    a + b
+
+res = f_sum(1, 2)
+```
+
+Colors and styles
+```pinescript
+c1 = color.rgb(255, 0, 0, 0)
+c2 = color.new(color.green, 70)  // 0=opaque, 100=transparent
+```
+
+Time utilities
+```pinescript
+isSess = time(timeframe.period, "0930-1600:1234567")   // within session
+year  = year
+month = month
+day   = dayofmonth
+hour  = hour
+min   = minute
+```
+
+Common safety patterns
+```pinescript
+s = nz(src)
+valid = not na(s)
+onlyConfirmed = barstate.isconfirmed
+once =
+    var x = 0
+    x := x + 1
+```
+
+Recommended skeleton combining pieces
+```pinescript
+//@version=5
+indicator("MTF RSI with Signals", overlay=false)
+len = input.int(14, minval=1)
+tf = input.timeframe("", "HTF")
+src = input.source(close, "Source")
+
+rsi_ltf = ta.rsi(src, len)
+rsi_htf = request.security(syminfo.tickerid, tf, ta.rsi(src, len))
+
+long  = ta.crossover(rsi_ltf, 50)
+short = ta.crossunder(rsi_ltf, 50)
+
+plot(rsi_ltf, color=color.new(color.blue, 0), title="RSI")
+plot(rsi_htf, color=color.new(color.orange, 0), title="RSI HTF")
+hline(50, "Midline", color=color.gray)
+
+plotshape(long,  title="Long",  style=shape.triangleup,   location=location.belowbar, color=color.green, text="L")
+plotshape(short, title="Short", style=shape.triangledown, location=location.abovebar, color=color.red,   text="S")
+
+alertcondition(long,  "RSI Cross Up",   "RSI crossed above 50")
+alertcondition(short, "RSI Cross Down", "RSI crossed below 50")
+```
